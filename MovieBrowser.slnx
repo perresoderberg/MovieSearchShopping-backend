@@ -1,0 +1,12 @@
+<Solution>
+	<Folder Name="/tests/">
+		<Project Path="tests/MB.Application.Tests/MB.Application.Tests.csproj" />
+		<Project Path="tests/MB.Domain.Tests/MB.Domain.Tests.csproj" />
+		<Project Path="tests/MB.Infrastructure.IntegrationTests/MB.Infrastructure.IntegrationTests.csproj" />
+		<Project Path="tests/MB.Presentation.IntegrationTests/MB.Presentation.IntegrationTests.csproj" />
+	</Folder>
+	<Project Path="src/MB.Application/MB.Application.csproj" />
+	<Project Path="src/MB.Domain/MB.Domain.csproj" />
+	<Project Path="src/MB.Infrastructure/MB.Infrastructure.csproj" />
+	<Project Path="src/MB.Presentation/MB.Presentation.csproj" />
+</Solution>
