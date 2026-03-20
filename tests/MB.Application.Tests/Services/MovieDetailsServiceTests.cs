@@ -1,15 +1,19 @@
 using FluentAssertions;
-using MB.Application.Features.Movies.Common;
-using MB.Application.Features.Movies.Details;
+using MB.Application.Cache;
+using MB.Application.External;
+using MB.Application.Features.Movies;
+using MB.Application.Features.Movies.DTO;
+using MB.Application.Features.Movies.Requests;
 using MB.Application.Interfaces.Caching;
 using MB.Application.Interfaces.External;
 using MB.Application.Interfaces.Persistence;
+using MB.Application.Interfaces.Services;
 using MB.Application.Options;
 using MB.Domain.Common;
 using MB.Domain.Entities;
 using MB.Domain.ValueObjects;
 using MB.Domain.ValueObjects.Movie;
-using MB.Domain.ValueObjects.Person;
+using MB.Domain.ValueObjects.PersonImage;
 using MB.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -18,30 +22,62 @@ using Moq;
 
 namespace MB.Application.Tests.Services;
 
-/// <summary>
-/// Example application service tests - mocking dependencies (external client, cache).
-/// </summary>
 public class MovieDetailsServiceTests
 {
-    private readonly Mock<IMovieExternalClient> _mockClient;
+    private readonly Mock<IExternalClient> _mockExternalClient;
     private readonly IApplicationDbContext _context;
     private readonly Mock<ICacheService> _mockCache;
-    private readonly Mock<ILogger<MovieDetailsService>> _mockLogger;
+    private readonly Mock<ILogger<MovieApplicationService>> _mockApplicationLogger;
+    private readonly Mock<ILogger<MovieQueryService>> _mockQueryLogger;
     private readonly IOptions<CachingOptions> _cachingOptions;
-    private readonly MovieDetailsService _sut;
+    private readonly Mock<IMovieWriteRepository> _mockMovieWriteRepository;
+    private readonly Mock<IMovieReadRepository> _mockMovieReadRepository;
+    private readonly Mock<IPersonReadRepository> _mockPersonRepository;
+    private readonly Mock<IMovieCommandService> _mockMovieCommandService;
+    private readonly Mock<IMovieReviewRepository> _mockMovieReviewRepository;
+    private readonly MovieApplicationService _movieApplicationService;
+    private readonly MovieQueryService _movieQueryService;
+    private readonly MovieCommandService _movieCommandService;
 
     public MovieDetailsServiceTests()
     {
-        _mockClient = new Mock<IMovieExternalClient>();
-        var options = new DbContextOptionsBuilder<MovieDbContext>()
-            .UseInMemoryDatabase(databaseName: "MovieDetailsServiceTests")
-            .Options;
-        _context = new MovieDbContext(options);
-        _mockCache = new Mock<ICacheService>();
-        _mockLogger = new Mock<ILogger<MovieDetailsService>>();
-        _cachingOptions = Microsoft.Extensions.Options.Options.Create(new CachingOptions { MovieDetailsTtlSeconds = 300 });
+        _mockExternalClient = new Mock<IExternalClient>();
 
-        _sut = new MovieDetailsService(_mockClient.Object, _context, _mockCache.Object, _cachingOptions, _mockLogger.Object);
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+
+        _context = new ApplicationDbContext(options);
+
+        _mockCache = new Mock<ICacheService>();
+        _mockApplicationLogger = new Mock<ILogger<MovieApplicationService>>();
+
+        _cachingOptions = Microsoft.Extensions.Options.Options.Create(
+            new CachingOptions { TtlSeconds = 300 });
+
+        _mockMovieWriteRepository = new Mock<IMovieWriteRepository>();
+        _mockPersonRepository = new Mock<IPersonReadRepository>();
+        _mockMovieCommandService = new Mock<IMovieCommandService>();
+
+        _movieApplicationService = new MovieApplicationService(
+                _mockMovieReadRepository.Object,
+                _mockMovieWriteRepository.Object,
+                _mockMovieCommandService.Object,
+                _mockCache.Object,
+                _mockApplicationLogger.Object,
+                _context
+                );
+
+        _movieQueryService = new MovieQueryService(
+                _mockExternalClient.Object,
+                _context,
+                _mockQueryLogger.Object,
+                _mockMovieWriteRepository.Object,
+                _mockMovieReadRepository.Object,
+                _mockCache.Object,
+                _mockMovieCommandService.Object,
+                _mockMovieReviewRepository.Object
+                );
     }
 
     [Fact]
@@ -53,23 +89,27 @@ public class MovieDetailsServiceTests
         var expectedDto = CreateTestMovieDetailsDto(movieId);
 
         _mockCache
-            .Setup(c => c.TryGetValue(It.IsAny<CacheKey>(), out It.Ref<MovieDetailsDto?>.IsAny))
-            .Returns((CacheKey key, out MovieDetailsDto? value) =>
+            .Setup(c => c.TryGetFromCache(
+                It.IsAny<Result<CacheKey>>(),
+                It.IsAny<MovieId>(),
+                out It.Ref<MovieDetailsDto?>.IsAny))
+            .Returns((Result<CacheKey> key, MovieId id, out MovieDetailsDto? value) =>
             {
                 value = expectedDto;
                 return true;
             });
 
         // Act
-        var result = await _sut.GetDetailsAsync(request, CancellationToken.None);
+        var query = new MovieDetailsRequest(movieId);
+        var result = await _movieApplicationService.HandleGetMovieDetailsAsync(query, CancellationToken.None);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value!.Movie.Id.Should().Be(movieId);
 
-        // Verify cache was checked but external client was NOT called
-        _mockCache.Verify(c => c.TryGetValue(It.IsAny<CacheKey>(), out It.Ref<MovieDetailsDto?>.IsAny), Times.Once);
-        _mockClient.Verify(c => c.GetMovieDetailsAsync(It.IsAny<MovieId>(), It.IsAny<CancellationToken>()), Times.Never);
+        _mockExternalClient.Verify(
+            c => c.GetMovieDetailsAsync(It.IsAny<MovieId>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -81,27 +121,38 @@ public class MovieDetailsServiceTests
         var movie = CreateTestMovie(movieId);
 
         MovieDetailsDto? nullDto = null;
+
         _mockCache
-            .Setup(c => c.TryGetValue(It.IsAny<CacheKey>(), out nullDto))
+            .Setup(c => c.TryGetFromCache(
+                It.IsAny<Result<CacheKey>>(),
+                It.IsAny<MovieId>(),
+                out nullDto))
             .Returns(false);
 
-        var getMovieDetailsResult = new GetMovieDetailsResult(movie, Array.Empty<int>());
-        _mockClient
+        var apiResult = new GetMovieDetailsResult(movie, Array.Empty<int>());
+
+        _mockExternalClient
             .Setup(c => c.GetMovieDetailsAsync(It.IsAny<MovieId>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<GetMovieDetailsResult>.Ok(getMovieDetailsResult));
+            .ReturnsAsync(Result<GetMovieDetailsResult>.Ok(apiResult));
 
         // Act
-        var result = await _sut.GetDetailsAsync(request, CancellationToken.None);
+        var query = new MovieDetailsRequest(movieId);
+        var result = await _movieApplicationService.HandleGetMovieDetailsAsync(query, CancellationToken.None);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value!.Movie.Id.Should().Be(movieId);
 
-        // Verify external client was called
-        _mockClient.Verify(c => c.GetMovieDetailsAsync(It.IsAny<MovieId>(), It.IsAny<CancellationToken>()), Times.Once);
+        _mockExternalClient.Verify(
+            c => c.GetMovieDetailsAsync(It.IsAny<MovieId>(), It.IsAny<CancellationToken>()),
+            Times.Once);
 
-        // Verify result was cached
-        _mockCache.Verify(c => c.Set(It.IsAny<CacheKey>(), It.IsAny<MovieDetailsDto>(), It.IsAny<TimeSpan>()), Times.Once);
+        _mockCache.Verify(
+            c => c.SetCache(
+                It.IsAny<CacheKey>(),
+                It.IsAny<MovieDetailsDto>(),
+                It.IsAny<object?>()),
+            Times.Once);
     }
 
     [Fact]
@@ -112,23 +163,33 @@ public class MovieDetailsServiceTests
         var request = new MovieDetailsRequest(movieId);
 
         MovieDetailsDto? nullDto = null;
+
         _mockCache
-            .Setup(c => c.TryGetValue(It.IsAny<CacheKey>(), out nullDto))
+            .Setup(c => c.TryGetFromCache(
+                It.IsAny<Result<CacheKey>>(),
+                It.IsAny<MovieId>(),
+                out nullDto))
             .Returns(false);
 
-        _mockClient
+        _mockExternalClient
             .Setup(c => c.GetMovieDetailsAsync(It.IsAny<MovieId>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<GetMovieDetailsResult>.Fail(DomainErrors.NotFound(nameof(Movie))));
+            .ReturnsAsync(Result<GetMovieDetailsResult>.Fail(
+                DomainErrors.NotFound(nameof(Movie))));
 
         // Act
-        var result = await _sut.GetDetailsAsync(request, CancellationToken.None);
+        var query = new MovieDetailsRequest(movieId);
+        var result = await _movieApplicationService.HandleGetMovieDetailsAsync(query, CancellationToken.None);
 
         // Assert
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be(ErrorCodes.NotFound);
-        
-        // Verify cache was NOT updated on failure
-        _mockCache.Verify(c => c.Set(It.IsAny<CacheKey>(), It.IsAny<MovieDetailsDto>(), It.IsAny<TimeSpan>()), Times.Never);
+
+        _mockCache.Verify(
+            c => c.SetCache(
+                It.IsAny<CacheKey>(),
+                It.IsAny<MovieDetailsDto>(),
+                It.IsAny<object?>()),
+            Times.Never);
     }
 
     private static MovieDetailsDto CreateTestMovieDetailsDto(int movieId)
@@ -150,7 +211,10 @@ public class MovieDetailsServiceTests
             Revenue: 5000000,
             ImdbId: null,
             OriginalCountry: null,
-            Genres: []
+            Genres: [],
+            RowVersion: [],
+            LastModifiedUtc: DateTime.UtcNow
+
         );
     }
 
@@ -171,7 +235,22 @@ public class MovieDetailsServiceTests
         var posterPath = ImagePath.CreateOptional("/test.jpg").Value;
         var revenue = MoneyAmount.CreateOptional(5000000L).Value;
 
-        return Movie.Create(id, title, overview, homepage, releaseDate, runtime, tagline,
-            voteAverage, voteCount, popularity, language, budget, posterPath, revenue, imdbId: null, originalCountry: null).Value!;
+        return Movie.Create(
+            id,
+            title,
+            overview,
+            homepage,
+            releaseDate,
+            runtime,
+            tagline,
+            voteAverage,
+            voteCount,
+            popularity,
+            language,
+            budget,
+            posterPath,
+            revenue,
+            imdbId: null,
+            originalCountry: null).Value!;
     }
 }

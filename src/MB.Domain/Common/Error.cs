@@ -15,4 +15,6 @@ public static class ErrorCodes
     public const string Unauthorized = nameof(Unauthorized);
     public const string ExternalServiceFailure = nameof(ExternalServiceFailure);
     public const string DeserializationFailure = nameof(DeserializationFailure);
+    public const string ConcurrencyConflict = nameof(ConcurrencyConflict);
+    public const string PreconditionRequired = nameof(PreconditionRequired);
 }

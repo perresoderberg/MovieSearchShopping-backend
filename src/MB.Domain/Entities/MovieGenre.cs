@@ -3,26 +3,26 @@ using MB.Domain.ValueObjects.Movie;
 
 namespace MB.Domain.Entities;
 
-/// <summary>Junction: MovieId + GenreId (links Movies to Genres).</summary>
-public sealed class MovieGenreLink
+public sealed class MovieGenres
 {
-    private MovieGenreLink() { }
+    private MovieGenres() { }
 
-    private MovieGenreLink(MovieId movieId, int genreId)
+    private MovieGenres(MovieId movieId, int genreId)
     {
         MovieId = movieId;
         GenreId = genreId;
     }
 
-    public MovieId MovieId { get; private set; } = null!;
+    public MovieId MovieId { get; private set; } = default!;
     public int GenreId { get; private set; }
+    public Genre Genre { get; private set; } = default!;
 
-    public static Result<MovieGenreLink> Create(MovieId movieId, int genreId)
+    public static Result<MovieGenres> Create(MovieId movieId, int genreId)
     {
-        if (movieId is null)
-            return Result<MovieGenreLink>.Fail(DomainErrors.NullValue(nameof(MovieId)));
+        if (movieId == default)
+            return Result<MovieGenres>.Fail(DomainErrors.NullValue(nameof(MovieId)));
         if (genreId <= 0)
-            return Result<MovieGenreLink>.Fail(DomainErrors.InvalidValue(nameof(GenreId)));
-        return Result<MovieGenreLink>.Ok(new MovieGenreLink(movieId, genreId));
+            return Result<MovieGenres>.Fail(DomainErrors.InvalidValue(nameof(GenreId)));
+        return Result<MovieGenres>.Ok(new MovieGenres(movieId, genreId));
     }
 }

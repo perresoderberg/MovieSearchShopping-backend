@@ -1,7 +1,6 @@
 using MB.Infrastructure.Options;
 
 namespace MB.Presentation.Extensions;
-
 public static class AuthCookieExtensions
 {
     private static SameSiteMode ParseSameSite(string? value) =>

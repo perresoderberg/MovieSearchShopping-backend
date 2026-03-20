@@ -5,5 +5,5 @@ namespace MB.Application.Interfaces.Services;
 
 public interface IGenresListService
 {
-    Task<Result<GetAllGenresResponse>> GetAllAsync(CancellationToken cancellationToken);
+    Task<Result<GetAllGenresResponse>> GetAllAsync(CancellationToken ct);
 }

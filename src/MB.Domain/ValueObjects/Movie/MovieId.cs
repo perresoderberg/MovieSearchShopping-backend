@@ -1,12 +1,14 @@
 using MB.Domain.Common;
 
 namespace MB.Domain.ValueObjects.Movie;
-
-public sealed record MovieId : ValueObject
+public readonly record struct MovieId
 {
-    private MovieId(int value) => Value = value;
-
     public int Value { get; }
+
+    private MovieId(int value)
+    {
+        Value = value;
+    }
 
     public static Result<MovieId> Create(int value) =>
         value <= 0 ? Result<MovieId>.Fail(DomainErrors.OutOfRange(nameof(MovieId))) : Result<MovieId>.Ok(new MovieId(value));

@@ -1,11 +1,9 @@
 using System.Text.RegularExpressions;
 using MB.Domain.Common;
 using MB.Extensions;
-using Microsoft.EntityFrameworkCore;
 
 namespace MB.Domain.ValueObjects.User;
 
-[Owned]
 public sealed record Email : ValueObject
 {
     private static readonly Regex EmailRegex = new(

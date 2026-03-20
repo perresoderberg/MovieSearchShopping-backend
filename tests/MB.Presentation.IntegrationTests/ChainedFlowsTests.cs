@@ -3,10 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
-using MB.Application.Features.Movies.Cast;
-using MB.Application.Features.Movies.Reviews;
-using MB.Application.Features.People.Images;
-using MB.Application.Features.People.Movies;
+using MB.Application.Features.Movies.Response;
+using MB.Application.Features.People.Response;
 using MB.Application.Features.Reviews.Details;
 using MB.Presentation.IntegrationTests.Fixtures;
 
@@ -46,7 +44,7 @@ public class ChainedFlowsTests : IDisposable
 
         // Assert 1: Cast endpoint returns 200 and contains personIds
         castResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var castResult = await castResponse.Content.ReadFromJsonAsync<MovieCastResponse>(_jsonOptions);
+        var castResult = await castResponse.Content.ReadFromJsonAsync<MovieCreditResponse>(_jsonOptions);
         castResult.Should().NotBeNull();
         castResult!.Cast.Should().NotBeEmpty();
         castResult.Cast.Should().HaveCountGreaterThan(0);
@@ -107,7 +105,7 @@ public class ChainedFlowsTests : IDisposable
         // Act 1: Get cast
         var castResponse = await _client.GetAsync($"/api/movies/{movieId}/cast?api-version=1.0");
         castResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var castResult = await castResponse.Content.ReadFromJsonAsync<MovieCastResponse>(_jsonOptions);
+        var castResult = await castResponse.Content.ReadFromJsonAsync<MovieCreditResponse>(_jsonOptions);
         
         var leonardoId = castResult!.Cast.FirstOrDefault(c => c.Id == 6193)?.Id;
         leonardoId.Should().NotBeNull();
@@ -133,7 +131,7 @@ public class ChainedFlowsTests : IDisposable
         // Act 1: Get cast for Fight Club
         var castResponse = await _client.GetAsync($"/api/movies/{fightClubId}/cast?api-version=1.0");
         castResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var castResult = await castResponse.Content.ReadFromJsonAsync<MovieCastResponse>(_jsonOptions);
+        var castResult = await castResponse.Content.ReadFromJsonAsync<MovieCreditResponse>(_jsonOptions);
         
         castResult!.Cast.Should().NotBeEmpty();
         var bradPittId = castResult.Cast.FirstOrDefault(c => c.Name.Contains("Brad Pitt"))?.Id;

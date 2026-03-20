@@ -30,4 +30,8 @@
     <ProjectReference Include="..\..\src\MB.Infrastructure\MB.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Services\Fixtures\" />
+  </ItemGroup>
+
 </Project>

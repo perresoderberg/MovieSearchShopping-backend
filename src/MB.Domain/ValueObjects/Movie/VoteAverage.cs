@@ -1,9 +1,7 @@
 using MB.Domain.Common;
-using Microsoft.EntityFrameworkCore;
 
 namespace MB.Domain.ValueObjects.Movie;
 
-[Owned]
 public sealed record VoteAverage : ValueObject
 {
     private const decimal MinValue = 0m;

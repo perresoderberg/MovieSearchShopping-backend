@@ -4,7 +4,6 @@ using MB.Application.Interfaces.Identity;
 using MB.Domain.Enums;
 
 namespace MB.Infrastructure.Identity;
-
 public sealed class GoogleIdentityProvider : IExternalIdentityProvider
 {
     public AuthProvider Provider => AuthProvider.Google;

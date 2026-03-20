@@ -1,10 +1,8 @@
 using MB.Domain.Common;
 using MB.Extensions;
-using Microsoft.EntityFrameworkCore;
 
 namespace MB.Domain.ValueObjects.Person;
 
-[Owned]
 public sealed record PersonName : ValueObject
 {
     private PersonName() { }

@@ -18,7 +18,7 @@ public sealed class UserExternalLogin
         ExternalId = externalId;
     }
 
-    public UserId UserId { get; private set; } = null!;
+    public UserId UserId { get; private set; } = default!;
     public User User { get; private set; } = null!;
     public AuthProvider Provider { get; private set; }
     public string ExternalId { get; private set; } = null!;

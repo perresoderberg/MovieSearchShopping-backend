@@ -1,10 +1,8 @@
 using MB.Domain.Common;
 using MB.Extensions;
-using Microsoft.EntityFrameworkCore;
 
 namespace MB.Domain.ValueObjects;
 
-[Owned]
 public sealed record UrlValue : ValueObject
 {
     private UrlValue() { } // EF Core needs this

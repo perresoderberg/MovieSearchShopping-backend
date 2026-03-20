@@ -20,15 +20,13 @@ public sealed class ProfileService : IProfileService
         _logger = logger;
     }
 
-    public async Task<Result<GetCurrentUserResponse>> GetCurrentUserAsync(
-        UserId userId,
-        CancellationToken cancellationToken)
+    public async Task<Result<GetCurrentUserResponse>> GetCurrentUserAsync(UserId userId, CancellationToken ct)
     {
         _logger.Info<ProfileService>(nameof(GetCurrentUserAsync), "Start UserId={UserId}", userId.Value);
 
         var user = await _context.Users
             .Include(u => u.ExternalLogins)
-            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Id == userId, ct);
 
         if (user is null)
         {

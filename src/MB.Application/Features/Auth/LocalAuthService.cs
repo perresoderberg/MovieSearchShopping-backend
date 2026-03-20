@@ -33,7 +33,7 @@ public sealed class LocalAuthService : ILocalAuthService
         _logger = logger;
     }
 
-    public async Task<Result<RegisterResponse>> RegisterAsync(RegisterRequest request, string? userAgent = null, string? ipAddress = null, CancellationToken cancellationToken = default)
+    public async Task<Result<RegisterResponse>> RegisterAsync(RegisterRequest request, string? userAgent = null, string? ipAddress = null, CancellationToken ct = default)
     {
         using var _ = InvocationDepth.Begin();
         _logger.Info<LocalAuthService>(nameof(RegisterAsync), "Start Email={Email}", request.Email);
@@ -47,7 +47,7 @@ public sealed class LocalAuthService : ILocalAuthService
             return Result<RegisterResponse>.Fail(nameResult.Error);
 
         var existingUser = await _context.Users
-            .FirstOrDefaultAsync(u => u.Email.Value == emailResult.Value!.Value, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email.Value == emailResult.Value!.Value, ct);
 
         if (existingUser is not null)
             return Result<RegisterResponse>.Fail(new Error("EmailTaken", "Email is already registered"));
@@ -63,10 +63,10 @@ public sealed class LocalAuthService : ILocalAuthService
 
         var user = userResult.Value!;
         _context.Users.Add(user);
-        await _context.SaveChangesAsync(cancellationToken);
+        await _context.SaveChangesAsync(ct);
 
         var accessToken = _tokenGenerator.GenerateToken(user);
-        var (refreshPlain, refreshExpiresAt) = await _refreshTokenService.CreateAsync(user.Id, userAgent, ipAddress, cancellationToken);
+        var (refreshPlain, refreshExpiresAt) = await _refreshTokenService.CreateAsync(user.Id, userAgent, ipAddress, ct);
 
         _logger.Info<LocalAuthService>(nameof(RegisterAsync), "Done UserId={UserId}", user.Id.Value);
 

@@ -40,10 +40,10 @@ public sealed class CartController : ApiControllerBase
     public async Task<IActionResult> GetCart(CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        if (userId is null)
+        if (userId is not { } validUser)
             return Unauthorized();
 
-        var result = await _cartService.GetCartAsync(userId, cancellationToken);
+        var result = await _cartService.GetCartAsync(validUser, cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
@@ -52,10 +52,10 @@ public sealed class CartController : ApiControllerBase
     public async Task<IActionResult> MergeCart([FromBody] MergeCartRequest request, CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        if (userId is null)
+        if (userId is not { } validUser)
             return Unauthorized();
 
-        var result = await _cartService.MergeCartAsync(userId, request ?? new MergeCartRequest([]), cancellationToken);
+        var result = await _cartService.MergeCartAsync(validUser, request ?? new MergeCartRequest([]), cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
@@ -64,10 +64,12 @@ public sealed class CartController : ApiControllerBase
     public async Task<IActionResult> AddItem([FromBody] AddToCartRequest request, CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        if (userId is null)
+        if (userId is not { } validUser)
+        {
             return Unauthorized();
+        }
 
-        var result = await _cartService.AddToCartAsync(userId, request, cancellationToken);
+        var result = await _cartService.AddToCartAsync(validUser, request, cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
@@ -76,11 +78,12 @@ public sealed class CartController : ApiControllerBase
     public async Task<IActionResult> RemoveItem(int movieId, CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        if (userId is null)
+        if (userId is not { } validUser)
+        {
             return Unauthorized();
-
+        }
         var request = new RemoveFromCartRequest(movieId);
-        var result = await _cartService.RemoveFromCartAsync(userId, request, cancellationToken);
+        var result = await _cartService.RemoveFromCartAsync(validUser, request, cancellationToken);
         if (result.IsFailure)
             return result.Error.Message.Contains("not found", StringComparison.OrdinalIgnoreCase) ? NotFound(result.Error) : BadRequest(result.Error);
         return Ok(result.Value);
@@ -91,12 +94,12 @@ public sealed class CartController : ApiControllerBase
     public async Task<IActionResult> ClearCart(CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        if (userId is null)
+        if (userId is not { } validUser)
         {
             return Unauthorized();
         }
 
-        var result = await _cartService.ClearCartAsync(userId, cancellationToken);
+        var result = await _cartService.ClearCartAsync(validUser, cancellationToken);
         
         return result.IsSuccess 
             ? Ok(result.Value) 
@@ -107,7 +110,7 @@ public sealed class CartController : ApiControllerBase
     {
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         
-        if (userIdClaim is null || !Guid.TryParse(userIdClaim, out var userId))
+        if(userIdClaim is not { } validObject || !Guid.TryParse(userIdClaim, out var userId))
         {
             return null;
         }

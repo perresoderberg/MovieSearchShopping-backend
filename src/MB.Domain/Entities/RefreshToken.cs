@@ -26,7 +26,7 @@ public sealed class RefreshToken
     }
 
     public Guid Id { get; private set; }
-    public UserId UserId { get; private set; } = null!;
+    public UserId UserId { get; private set; } = default!;
     public string TokenHash { get; private set; } = string.Empty;
     public DateTime ExpiresAt { get; private set; }
     public DateTime? RevokedAt { get; private set; }

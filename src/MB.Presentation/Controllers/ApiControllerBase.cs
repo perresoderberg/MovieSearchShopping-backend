@@ -16,6 +16,12 @@ public abstract class ApiControllerBase : ControllerBase
         if (result.Error.Code == ErrorCodes.Unauthorized)
             return Unauthorized();
 
+        if (result.Error.Code == ErrorCodes.ExternalServiceFailure)
+            return Problem(
+                detail: result.Error.Message,
+                title: result.Error.Code,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+
         return Problem(
             detail: result.Error.Message,
             title: result.Error.Code,

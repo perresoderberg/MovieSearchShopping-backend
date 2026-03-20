@@ -18,7 +18,7 @@ public sealed class ConfigureSwaggerOptions : IConfigureOptions<SwaggerGenOption
         {
             options.SwaggerDoc(desc.GroupName, new OpenApiInfo
             {
-                Title = "MovieBrowser API",
+                Title = "MovieShopper API",
                 Version = desc.ApiVersion.ToString()
             });
         }

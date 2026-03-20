@@ -3,19 +3,24 @@ using Asp.Versioning.ApiExplorer;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using MB.Application;
-using MB.Application.Features.Movies.Search;
+using MB.Application.Features.Movies.Validators;
+using MB.Application.Interfaces.Persistence;
 using MB.Application.Options;
 using MB.Infrastructure;
 using MB.Infrastructure.Options;
 using MB.Presentation.Middleware;
-using Microsoft.ApplicationInsights;
-using Microsoft.ApplicationInsights.Extensibility;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseDefaultServiceProvider(options =>
+{
+    options.ValidateScopes = true;
+    options.ValidateOnBuild = true;
+});
 
 builder.Configuration
     .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
@@ -45,19 +50,18 @@ builder.Host.UseSerilog((context, services, configuration) =>
 builder.Logging.ClearProviders();
 builder.Logging.AddSerilog();
 
-Console.WriteLine("ApplicationInsights: " + builder.Configuration["ApplicationInsights:ConnectionString"]);
-
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
     {
-        policy.WithOrigins("https://localhost:5173", "https://localhost:5174", "https://localhost:3000")
+        policy.WithOrigins("http://localhost:5173", "https://thankful-cliff-0ae322703.6.azurestaticapps.net")
             .AllowAnyMethod()
             .AllowAnyHeader()
             .AllowCredentials();
     });
 });
 
+//builder.Services.AddHostedService<MovieDiscoveryBackgroundService>();
 
 builder.Services.AddControllers();
 
@@ -137,9 +141,6 @@ if (!string.IsNullOrWhiteSpace(msSection["ClientId"]))
     });
 }
 
-var env = builder.Configuration["ASPNETCORE_ENVIRONMENT"];
-Console.WriteLine($"ENV = {env}");
-
 builder.Services.AddAuthorization();
 
 builder.Services.AddApplication();
@@ -162,7 +163,6 @@ app.UseSwaggerUI(options =>
 });
 
 app.UseHttpsRedirection();
-
 app.UseCors();
 
 app.UseAuthentication();
@@ -170,9 +170,28 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-var logger = app.Services.GetRequiredService<ILogger<Program>>();
-logger.LogInformation("Testing AI - log at {Time}", DateTime.UtcNow);
-logger.LogError("SERILOG ERROR TEST {Time}", DateTime.UtcNow);
+var apiVersionSet = app.NewApiVersionSet()
+    .HasApiVersion(new ApiVersion(1, 0))
+    .ReportApiVersions()
+    .Build();
+
+app.MapGet("/api/ping-database",
+    async (IMovieReadRepository repo, CancellationToken ct) =>
+    {
+        bool reachable = await repo.PingDatabase(ct);
+        if (!reachable)
+        {
+            return Results.Problem(
+                title: "ExternalServiceFailure",
+                detail: "Database temporarily unavailable (probably sleeping). Please try again.",
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        return Results.NoContent(); // 204
+    })
+    .WithApiVersionSet(apiVersionSet)
+    .MapToApiVersion(1.0);
+
 
 app.Run();
 

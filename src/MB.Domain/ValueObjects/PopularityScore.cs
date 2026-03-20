@@ -1,9 +1,7 @@
 using MB.Domain.Common;
-using Microsoft.EntityFrameworkCore;
 
 namespace MB.Domain.ValueObjects;
 
-[Owned]
 public sealed record PopularityScore : ValueObject
 {
     private PopularityScore() { } // EF Core needs this

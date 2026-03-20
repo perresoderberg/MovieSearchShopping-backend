@@ -1,5 +1,4 @@
 namespace MB.Domain.Common;
-
 public static class DomainErrors
 {
     public static Error NullValue(string name) =>

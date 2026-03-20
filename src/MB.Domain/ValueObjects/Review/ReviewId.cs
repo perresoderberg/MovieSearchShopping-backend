@@ -3,11 +3,14 @@ using MB.Extensions;
 
 namespace MB.Domain.ValueObjects.Review;
 
-public sealed record ReviewId : ValueObject
+public readonly record struct ReviewId
 {
-    private ReviewId(string value) => Value = value;
-
     public string Value { get; }
+
+    private ReviewId(string value)
+    {
+        Value = value;
+    }
 
     public static Result<ReviewId> Create(string? value)
     {

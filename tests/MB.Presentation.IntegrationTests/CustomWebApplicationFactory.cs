@@ -29,7 +29,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         {
             // Remove the real DbContext registration
             var descriptor = services.SingleOrDefault(
-                d => d.ServiceType == typeof(DbContextOptions<MovieDbContext>));
+                d => d.ServiceType == typeof(DbContextOptions<ApplicationDbContext>));
             if (descriptor != null)
             {
                 services.Remove(descriptor);
@@ -37,22 +37,22 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
             // Add the test DbContext using the shared SQLite fixture
             services.AddSingleton(_dbFixture.DbContextOptions);
-            services.AddScoped<MovieDbContext>(provider =>
+            services.AddScoped<ApplicationDbContext>(provider =>
             {
-                var options = provider.GetRequiredService<DbContextOptions<MovieDbContext>>();
-                return new MovieDbContext(options);
+                var options = provider.GetRequiredService<DbContextOptions<ApplicationDbContext>>();
+                return new ApplicationDbContext(options);
             });
 
             // Remove the real IMovieExternalClient registration
             var clientDescriptor = services.SingleOrDefault(
-                d => d.ServiceType == typeof(IMovieExternalClient));
+                d => d.ServiceType == typeof(IExternalClient));
             if (clientDescriptor != null)
             {
                 services.Remove(clientDescriptor);
             }
 
             // Add the fake IMovieExternalClient
-            services.AddScoped<IMovieExternalClient, FakeMovieExternalClient>();
+            services.AddScoped<IExternalClient, FakeMovieExternalClient>();
 
             // Suppress Serilog file logging in tests (optional)
             services.AddLogging(loggingBuilder =>

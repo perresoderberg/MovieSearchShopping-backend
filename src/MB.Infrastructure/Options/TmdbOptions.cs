@@ -17,8 +17,9 @@ public sealed class TmdbOptions
     public int WithReleaseType { get; init; } = 1;
     public int RuntimeGte { get; init; } = 70;
     public int RuntimeLte { get; init; } = 300;
-    public int MaxSearchPages { get; init; } = 10;
-    public int MaxConcurrentRequests { get; init; } = 5;
+    public int MaxSearchPages { get; init; } = 60;
+    public int MaxSearchResults { get; init; } = 40;
+    public int MaxConcurrentRequests { get; init; } = 9;
     public int MinVoteCount { get; init; } = 2000;
     public int CacheSeconds { get; init; } = 300;
 }

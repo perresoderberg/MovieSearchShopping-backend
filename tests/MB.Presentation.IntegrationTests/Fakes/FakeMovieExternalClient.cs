@@ -1,3 +1,4 @@
+using MB.Application.External;
 using MB.Application.Interfaces.External;
 using MB.Domain.Common;
 using MB.Domain.Entities;
@@ -13,7 +14,7 @@ namespace MB.Presentation.IntegrationTests.Fakes;
 /// Fake implementation of IMovieExternalClient that returns deterministic test data
 /// instead of making real HTTP calls to TMDB.
 /// </summary>
-public class FakeMovieExternalClient : IMovieExternalClient
+public class FakeMovieExternalClient : IExternalClient
 {
     public Task<Result<IReadOnlyList<Movie>>> FindMoviesByNameAsync(
         SearchByNameQuery query,
@@ -86,7 +87,7 @@ public class FakeMovieExternalClient : IMovieExternalClient
         return Task.FromResult(Result<GetMovieDetailsResult>.Ok(result));
     }
 
-    public Task<Result<IReadOnlyList<MovieCastMember>>> GetMovieCastAsync(
+    public Task<Result<IReadOnlyList<MovieCreditModel>>> GetMovieCreditAsync(
         MovieId movieId,
         CancellationToken cancellationToken)
     {
@@ -95,11 +96,11 @@ public class FakeMovieExternalClient : IMovieExternalClient
         if (cast.Count == 0)
         {
             // Return empty list for movies without cast data
-            return Task.FromResult(Result<IReadOnlyList<MovieCastMember>>.Ok(
-                Array.Empty<MovieCastMember>() as IReadOnlyList<MovieCastMember>));
+            return Task.FromResult(Result<IReadOnlyList<MovieCreditModel>>.Ok(
+                Array.Empty<MovieCreditModel>() as IReadOnlyList<MovieCreditModel>));
         }
 
-        return Task.FromResult(Result<IReadOnlyList<MovieCastMember>>.Ok(cast as IReadOnlyList<MovieCastMember>));
+        return Task.FromResult(Result<IReadOnlyList<MovieCreditModel>>.Ok(cast as IReadOnlyList<MovieCreditModel>));
     }
 
     public Task<Result<IReadOnlyList<Movie>>> GetPersonMoviesAsync(
@@ -118,7 +119,27 @@ public class FakeMovieExternalClient : IMovieExternalClient
         return Task.FromResult(Result<IReadOnlyList<Movie>>.Ok(movies as IReadOnlyList<Movie>));
     }
 
-    public Task<Result<IReadOnlyList<PersonImage>>> GetPersonImagesAsync(
+    public Task<Result<Person>> GetPersonDetailsAsync(
+        PersonId personId,
+        CancellationToken cancellationToken)
+    {
+        var people = TestData.GetPeople();
+
+        var person = people.FirstOrDefault(p => p.Id.Value == personId.Value);
+
+        if (person is null)
+        {
+            return Task.FromResult(
+                Result<Person>.Fail(
+                    DomainErrors.NotFound(nameof(Person))));
+        }
+
+        return Task.FromResult(
+            Result<Person>.Ok(person));
+    }
+
+
+    public Task<Result<IReadOnlyList<PersonImageModel>>> GetPersonImagesAsync(
         PersonId personId,
         CancellationToken cancellationToken)
     {
@@ -127,11 +148,11 @@ public class FakeMovieExternalClient : IMovieExternalClient
         if (images.Count == 0)
         {
             // Return empty list if person not found or has no images
-            return Task.FromResult(Result<IReadOnlyList<PersonImage>>.Ok(
-                Array.Empty<PersonImage>() as IReadOnlyList<PersonImage>));
+            return Task.FromResult(Result<IReadOnlyList<PersonImageModel>>.Ok(
+                Array.Empty<PersonImageModel>() as IReadOnlyList<PersonImageModel>));
         }
 
-        return Task.FromResult(Result<IReadOnlyList<PersonImage>>.Ok(images as IReadOnlyList<PersonImage>));
+        return Task.FromResult(Result<IReadOnlyList<PersonImageModel>>.Ok(images as IReadOnlyList<PersonImageModel>));
     }
 
     public Task<Result<IReadOnlyList<MovieReview>>> GetMovieReviewsAsync(
@@ -150,19 +171,17 @@ public class FakeMovieExternalClient : IMovieExternalClient
         return Task.FromResult(Result<IReadOnlyList<MovieReview>>.Ok(reviews as IReadOnlyList<MovieReview>));
     }
 
-    public Task<Result<ReviewDetails>> GetReviewDetailsAsync(
+    public Task<Result<ReviewDetailsModel>> GetReviewDetailsAsync(
         ReviewId reviewId,
         CancellationToken cancellationToken)
     {
         // Check if the review ID exists in our test data
         if (!TestData.ReviewIds.Contains(reviewId.Value))
         {
-            return Task.FromResult(Result<ReviewDetails>.Fail(DomainErrors.NotFound(nameof(ReviewDetails))));
+            return Task.FromResult(Result<ReviewDetailsModel>.Fail(DomainErrors.NotFound(nameof(ReviewDetailsModel))));
         }
 
         var details = TestData.GetReviewDetails(reviewId.Value);
-        return Task.FromResult(Result<ReviewDetails>.Ok(details));
+        return Task.FromResult(Result<ReviewDetailsModel>.Ok(details));
     }
-
-
 }

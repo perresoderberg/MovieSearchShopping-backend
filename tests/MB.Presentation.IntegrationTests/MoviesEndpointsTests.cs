@@ -3,10 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
-using MB.Application.Features.Movies.Cast;
-using MB.Application.Features.Movies.Details;
-using MB.Application.Features.Movies.Reviews;
-using MB.Application.Features.Movies.Search;
+using MB.Application.Features.Movies.Requests;
+using MB.Application.Features.Movies.Response;
 using MB.Presentation.IntegrationTests.Fixtures;
 
 namespace MB.Presentation.IntegrationTests;
@@ -135,7 +133,7 @@ public class MoviesEndpointsTests : IDisposable
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var result = await response.Content.ReadFromJsonAsync<MovieCastResponse>(_jsonOptions);
+        var result = await response.Content.ReadFromJsonAsync<MovieCreditResponse>(_jsonOptions);
         
         result.Should().NotBeNull();
         result!.Cast.Should().NotBeEmpty();
@@ -154,7 +152,7 @@ public class MoviesEndpointsTests : IDisposable
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var result = await response.Content.ReadFromJsonAsync<MovieCastResponse>(_jsonOptions);
+        var result = await response.Content.ReadFromJsonAsync<MovieCreditResponse>(_jsonOptions);
         
         result.Should().NotBeNull();
         result!.Cast.Should().BeEmpty();

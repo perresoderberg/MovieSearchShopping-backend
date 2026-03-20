@@ -14,13 +14,13 @@ public sealed class GenresListService : IGenresListService
         _context = context;
     }
 
-    public async Task<Result<GetAllGenresResponse>> GetAllAsync(CancellationToken cancellationToken)
+    public async Task<Result<GetAllGenresResponse>> GetAllAsync(CancellationToken ct)
     {
         var genres = await _context.Genres
             .AsNoTracking()
             .OrderBy(g => g.MovieGenreId)
             .Select(g => new GenreDto(g.Id, g.MovieGenreId, g.Name))
-            .ToListAsync(cancellationToken);
+            .ToListAsync(ct);
 
         return Result<GetAllGenresResponse>.Ok(new GetAllGenresResponse(genres));
     }

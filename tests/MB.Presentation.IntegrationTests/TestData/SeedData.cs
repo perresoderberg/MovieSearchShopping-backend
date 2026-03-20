@@ -6,7 +6,7 @@ namespace MB.Presentation.IntegrationTests.Data;
 
 public static class SeedData
 {
-    public static void Seed(MovieDbContext context)
+    public static void Seed(ApplicationDbContext context)
     {
         // Clear existing data
         context.MoviePeople.RemoveRange(context.MoviePeople);
@@ -26,11 +26,12 @@ public static class SeedData
         // Create persons for cast members
         var castForTitanic = TestData.GetCastForMovie(597);
         var castForFightClub = TestData.GetCastForMovie(550);
-        List<MovieCastMember> allCast = [.. castForTitanic, .. castForFightClub];
+        List<MovieCreditModel> allCast = [.. castForTitanic, .. castForFightClub];
 
         foreach (var cast in allCast)
         {
-            var personResult = Person.Create(cast.Id, cast.Name, cast.Gender, cast.Popularity, cast.ProfilePath);
+            var personResult = Person.Create(cast.PersonId, cast.Name, cast.Gender, cast.Popularity, cast.ProfilePath,
+                null, null, null, null, null, cast.Department);
             if (personResult.IsSuccess)
             {
                 persons.Add(personResult.Value!);
@@ -47,8 +48,8 @@ public static class SeedData
         foreach (var cast in castForTitanic)
         {
             var movie = movies.First(m => m.Id.Value == 597);
-            var person = persons.First(p => p.Id.Value == cast.Id.Value);
-            var mpResult = MoviePerson.Create(movie.Id, person.Id, cast.Character, cast.CreditId);
+            var person = persons.First(p => p.Id.Value == cast.PersonId.Value);
+            var mpResult = MoviePerson.Create(movie.Id, person.Id, cast.Character, cast.CreditId, cast.Department);
             if (mpResult.IsSuccess)
             {
                 moviePersons.Add(mpResult.Value!);
@@ -59,8 +60,8 @@ public static class SeedData
         foreach (var cast in castForFightClub)
         {
             var movie = movies.First(m => m.Id.Value == 550);
-            var person = persons.First(p => p.Id.Value == cast.Id.Value);
-            var mpResult = MoviePerson.Create(movie.Id, person.Id, cast.Character, cast.CreditId);
+            var person = persons.First(p => p.Id.Value == cast.PersonId.Value);
+            var mpResult = MoviePerson.Create(movie.Id, person.Id, cast.Character, cast.CreditId, cast.Department);
             if (mpResult.IsSuccess)
             {
                 moviePersons.Add(mpResult.Value!);
@@ -79,7 +80,7 @@ public static class SeedData
         context.SaveChanges();
     }
 
-    public static void Reset(MovieDbContext context)
+    public static void Reset(ApplicationDbContext context)
     {
         // Delete in dependency order
         context.MoviePeople.RemoveRange(context.MoviePeople);
@@ -89,7 +90,7 @@ public static class SeedData
         context.SaveChanges();
     }
 
-    public static void ResetAndSeed(MovieDbContext context)
+    public static void ResetAndSeed(ApplicationDbContext context)
     {
         Reset(context);
         Seed(context);

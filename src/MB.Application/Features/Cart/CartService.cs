@@ -28,14 +28,14 @@ public sealed class CartService : ICartService
         _logger = logger;
     }
 
-    public async Task<Result<GetCartByUserIdResponse>> GetCartByUserIdAsync(UserId userId, CancellationToken cancellationToken)
+    public async Task<Result<GetCartByUserIdResponse>> GetCartByUserIdAsync(UserId userId, CancellationToken ct)
     {
         _logger.Info<CartService>(nameof(GetCartByUserIdAsync), "Start UserId={UserId}", userId.Value);
 
         var items = await _context.CartItems
             .AsNoTracking()
             .Where(c => c.UserId == userId)
-            .ToListAsync(cancellationToken);
+            .ToListAsync(ct);
 
         var sum = items.Sum(i => i.Price * i.Quantity);
         var count = items.Sum(i => i.Quantity);

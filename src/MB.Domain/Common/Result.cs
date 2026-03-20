@@ -1,5 +1,4 @@
 namespace MB.Domain.Common;
-
 public readonly record struct Result<T>(bool IsSuccess, T? Value, Error Error)
 {
     public bool IsFailure => !IsSuccess;

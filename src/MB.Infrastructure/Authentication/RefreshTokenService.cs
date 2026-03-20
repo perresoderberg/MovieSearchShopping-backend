@@ -39,18 +39,25 @@ public sealed class RefreshTokenService : IRefreshTokenService
         var hash = HashToken(plainToken.Trim());
         var token = await _context.RefreshTokens
             .FirstOrDefaultAsync(t => t.TokenHash == hash && t.RevokedAt == null && t.ExpiresAt > DateTime.UtcNow, ct);
-        if (token is null) return null;
+        
+        if (token is null)
+            return null;
+
         token.Revoke();
         await _context.SaveChangesAsync(ct);
+
         return token.UserId;
     }
 
     public async Task<(UserId UserId, string PlainToken, DateTime ExpiresAt)?> RotateAsync(string oldPlainToken, string? userAgent, string? ipAddress, CancellationToken ct = default)
     {
-        var userId = await ValidateAndRevokeAsync(oldPlainToken, ct);
-        if (userId is null) return null;
-        var (plain, expiresAt) = await CreateAsync(userId, userAgent, ipAddress, ct);
-        return (userId, plain, expiresAt);
+        UserId? userId = await ValidateAndRevokeAsync(oldPlainToken, ct);
+        
+        if (userId is not { } validUser)
+            return null;
+
+        (string plainToken, DateTime expiresAt) = await CreateAsync(validUser, userAgent, ipAddress, ct);
+        return (validUser, plainToken, expiresAt);
     }
 
     private static string GenerateRandomToken()

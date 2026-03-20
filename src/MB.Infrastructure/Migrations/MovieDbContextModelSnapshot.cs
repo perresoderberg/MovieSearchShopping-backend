@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace MB.Infrastructure.Migrations
 {
-    [DbContext(typeof(MovieDbContext))]
+    [DbContext(typeof(ApplicationDbContext))]
     partial class MovieDbContextModelSnapshot : ModelSnapshot
     {
         protected override void BuildModel(ModelBuilder modelBuilder)
@@ -35,8 +35,8 @@ namespace MB.Infrastructure.Migrations
 
                     b.Property<string>("Currency")
                         .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)");
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
 
                     b.Property<string>("MovieTitle")
                         .IsRequired()
@@ -199,12 +199,22 @@ namespace MB.Infrastructure.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("LastModifiedUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("LastModifiedUtc");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.HasKey("Id");
 
                     b.ToTable("Movies", (string)null);
                 });
 
-            modelBuilder.Entity("MB.Domain.Entities.MovieGenreLink", b =>
+            modelBuilder.Entity("MB.Domain.Entities.MovieGenres", b =>
                 {
                     b.Property<int>("MovieId")
                         .HasColumnType("int");
@@ -230,7 +240,12 @@ namespace MB.Infrastructure.Migrations
                     b.Property<string>("CreditId")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<int?>("Department")
+                        .HasColumnType("int");
+
                     b.HasKey("MovieId", "PersonId", "CreditId");
+
+                    b.HasIndex("PersonId");
 
                     b.ToTable("MoviePeople", (string)null);
                 });
@@ -245,6 +260,8 @@ namespace MB.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("MovieId");
+
                     b.ToTable("MovieReviews", (string)null);
                 });
 
@@ -253,12 +270,35 @@ namespace MB.Infrastructure.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("int");
 
+                    b.Property<int?>("Department")
+                        .HasColumnType("int");
+
                     b.Property<int>("Gender")
                         .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.HasKey("Id");
 
                     b.ToTable("People", (string)null);
+                });
+
+            modelBuilder.Entity("MB.Domain.Entities.PersonImage", b =>
+                {
+                    b.Property<int>("PersonId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Path")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("PersonId", "Path");
+
+                    b.ToTable("PersonImages", (string)null);
                 });
 
             modelBuilder.Entity("MB.Domain.Entities.RefreshToken", b =>
@@ -350,14 +390,33 @@ namespace MB.Infrastructure.Migrations
 
             modelBuilder.Entity("MB.Domain.Entities.Movie", b =>
                 {
-                    b.OwnsOne("MB.Domain.ValueObjects.MoneyAmount", "Budget", b1 =>
+                    b.OwnsOne("MB.Domain.ValueObjects.Movie.MoneyAmount", "Budget", b1 =>
                         {
                             b1.Property<int>("MovieId")
                                 .HasColumnType("int");
 
-                            b1.Property<long>("Value")
-                                .HasColumnType("bigint")
+                            b1.Property<decimal>("Value")
+                                .HasColumnType("decimal(18,2)")
                                 .HasColumnName("Budget");
+
+                            b1.HasKey("MovieId");
+
+                            b1.ToTable("Movies");
+
+                            b1.WithOwner()
+                                .HasForeignKey("MovieId");
+                        });
+
+                    b.OwnsOne("MB.Domain.ValueObjects.Movie.ImdbId", "ImdbId", b1 =>
+                        {
+                            b1.Property<int>("MovieId")
+                                .HasColumnType("int");
+
+                            b1.Property<string>("Value")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("nvarchar(20)")
+                                .HasColumnName("ImdbId");
 
                             b1.HasKey("MovieId");
 
@@ -384,7 +443,7 @@ namespace MB.Infrastructure.Migrations
                                 .HasForeignKey("MovieId");
                         });
 
-                    b.OwnsOne("MB.Domain.ValueObjects.Person.ImagePath", "PosterPath", b1 =>
+                    b.OwnsOne("MB.Domain.ValueObjects.PersonImage.ImagePath", "PosterPath", b1 =>
                         {
                             b1.Property<int>("MovieId")
                                 .HasColumnType("int");
@@ -402,13 +461,13 @@ namespace MB.Infrastructure.Migrations
                                 .HasForeignKey("MovieId");
                         });
 
-                    b.OwnsOne("MB.Domain.ValueObjects.MoneyAmount", "Revenue", b1 =>
+                    b.OwnsOne("MB.Domain.ValueObjects.Movie.MoneyAmount", "Revenue", b1 =>
                         {
                             b1.Property<int>("MovieId")
                                 .HasColumnType("int");
 
-                            b1.Property<long>("Value")
-                                .HasColumnType("bigint")
+                            b1.Property<decimal>("Value")
+                                .HasColumnType("decimal(18,2)")
                                 .HasColumnName("Revenue");
 
                             b1.HasKey("MovieId");
@@ -419,34 +478,16 @@ namespace MB.Infrastructure.Migrations
                                 .HasForeignKey("MovieId");
                         });
 
-                    b.OwnsOne("MB.Domain.ValueObjects.LanguageCode", "OriginalLanguage", b1 =>
+                    b.OwnsOne("MB.Domain.ValueObjects.Movie.LanguageCode", "OriginalLanguage", b1 =>
                         {
                             b1.Property<int>("MovieId")
                                 .HasColumnType("int");
 
                             b1.Property<string>("Value")
                                 .IsRequired()
-                                .HasColumnType("nvarchar(max)")
+                                .HasMaxLength(10)
+                                .HasColumnType("nvarchar(10)")
                                 .HasColumnName("OriginalLanguage");
-
-                            b1.HasKey("MovieId");
-
-                            b1.ToTable("Movies");
-
-                            b1.WithOwner()
-                                .HasForeignKey("MovieId");
-                        });
-
-                    b.OwnsOne("MB.Domain.ValueObjects.Movie.ImdbId", "ImdbId", b1 =>
-                        {
-                            b1.Property<int>("MovieId")
-                                .HasColumnType("int");
-
-                            b1.Property<string>("Value")
-                                .IsRequired()
-                                .HasMaxLength(20)
-                                .HasColumnType("nvarchar(20)")
-                                .HasColumnName("ImdbId");
 
                             b1.HasKey("MovieId");
 
@@ -481,7 +522,8 @@ namespace MB.Infrastructure.Migrations
 
                             b1.Property<string>("Value")
                                 .IsRequired()
-                                .HasColumnType("nvarchar(max)")
+                                .HasMaxLength(400)
+                                .HasColumnType("nvarchar(400)")
                                 .HasColumnName("Title");
 
                             b1.HasKey("MovieId");
@@ -569,7 +611,8 @@ namespace MB.Infrastructure.Migrations
                                 .HasColumnType("int");
 
                             b1.Property<decimal>("Value")
-                                .HasColumnType("decimal(18,2)")
+                                .HasPrecision(3, 1)
+                                .HasColumnType("decimal(3,1)")
                                 .HasColumnName("VoteAverage");
 
                             b1.HasKey("MovieId");
@@ -648,24 +691,38 @@ namespace MB.Infrastructure.Migrations
                     b.Navigation("VoteCount");
                 });
 
-            modelBuilder.Entity("MB.Domain.Entities.MovieGenreLink", b =>
+            modelBuilder.Entity("MB.Domain.Entities.MovieGenres", b =>
                 {
-                    b.HasOne("MB.Domain.Entities.Genre", null)
-                        .WithMany()
+                    b.HasOne("MB.Domain.Entities.Genre", "Genre")
+                        .WithMany("MovieGenres")
                         .HasForeignKey("GenreId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MB.Domain.Entities.Movie", null)
-                        .WithMany()
+                        .WithMany("MovieGenres")
                         .HasForeignKey("MovieId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Genre");
                 });
 
             modelBuilder.Entity("MB.Domain.Entities.MoviePerson", b =>
                 {
-                    b.OwnsOne("MB.Domain.ValueObjects.CharacterName", "Character", b1 =>
+                    b.HasOne("MB.Domain.Entities.Movie", null)
+                        .WithMany("MoviePeople")
+                        .HasForeignKey("MovieId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MB.Domain.Entities.Person", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("MB.Domain.ValueObjects.MoviePerson.CharacterName", "Character", b1 =>
                         {
                             b1.Property<int>("MoviePersonMovieId")
                                 .HasColumnType("int");
@@ -690,17 +747,26 @@ namespace MB.Infrastructure.Migrations
                         });
 
                     b.Navigation("Character");
+
+                    b.Navigation("Person");
                 });
 
             modelBuilder.Entity("MB.Domain.Entities.MovieReview", b =>
                 {
+                    b.HasOne("MB.Domain.Entities.Movie", null)
+                        .WithMany("Reviews")
+                        .HasForeignKey("MovieId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.OwnsOne("MB.Domain.ValueObjects.Review.RatingScore", "Rating", b1 =>
                         {
                             b1.Property<string>("MovieReviewId")
                                 .HasColumnType("nvarchar(450)");
 
                             b1.Property<decimal>("Value")
-                                .HasColumnType("decimal(18,2)")
+                                .HasPrecision(3, 1)
+                                .HasColumnType("decimal(3,1)")
                                 .HasColumnName("Rating");
 
                             b1.HasKey("MovieReviewId");
@@ -718,7 +784,8 @@ namespace MB.Infrastructure.Migrations
 
                             b1.Property<string>("Value")
                                 .IsRequired()
-                                .HasColumnType("nvarchar(max)")
+                                .HasMaxLength(400)
+                                .HasColumnType("nvarchar(400)")
                                 .HasColumnName("Author");
 
                             b1.HasKey("MovieReviewId");
@@ -758,6 +825,25 @@ namespace MB.Infrastructure.Migrations
 
             modelBuilder.Entity("MB.Domain.Entities.Person", b =>
                 {
+                    b.OwnsOne("MB.Domain.ValueObjects.Movie.ImdbId", "ImdbId", b1 =>
+                        {
+                            b1.Property<int>("PersonId")
+                                .HasColumnType("int");
+
+                            b1.Property<string>("Value")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("nvarchar(20)")
+                                .HasColumnName("ImdbId");
+
+                            b1.HasKey("PersonId");
+
+                            b1.ToTable("People");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId");
+                        });
+
                     b.OwnsOne("MB.Domain.ValueObjects.PopularityScore", "Popularity", b1 =>
                         {
                             b1.Property<int>("PersonId")
@@ -775,7 +861,7 @@ namespace MB.Infrastructure.Migrations
                                 .HasForeignKey("PersonId");
                         });
 
-                    b.OwnsOne("MB.Domain.ValueObjects.Person.ImagePath", "ProfilePath", b1 =>
+                    b.OwnsOne("MB.Domain.ValueObjects.PersonImage.ImagePath", "ProfilePath", b1 =>
                         {
                             b1.Property<int>("PersonId")
                                 .HasColumnType("int");
@@ -784,6 +870,58 @@ namespace MB.Infrastructure.Migrations
                                 .IsRequired()
                                 .HasColumnType("nvarchar(max)")
                                 .HasColumnName("ProfilePath");
+
+                            b1.HasKey("PersonId");
+
+                            b1.ToTable("People");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId");
+                        });
+
+                    b.OwnsOne("MB.Domain.ValueObjects.Movie.Birthday", "Birthday", b1 =>
+                        {
+                            b1.Property<int>("PersonId")
+                                .HasColumnType("int");
+
+                            b1.Property<DateTime>("Value")
+                                .HasColumnType("datetime2")
+                                .HasColumnName("Birthday");
+
+                            b1.HasKey("PersonId");
+
+                            b1.ToTable("People");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId");
+                        });
+
+                    b.OwnsOne("MB.Domain.ValueObjects.Movie.Deathday", "Deathday", b1 =>
+                        {
+                            b1.Property<int>("PersonId")
+                                .HasColumnType("int");
+
+                            b1.Property<DateTime>("Value")
+                                .HasColumnType("datetime2")
+                                .HasColumnName("Deathday");
+
+                            b1.HasKey("PersonId");
+
+                            b1.ToTable("People");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId");
+                        });
+
+                    b.OwnsOne("MB.Domain.ValueObjects.Person.Biography", "Biography", b1 =>
+                        {
+                            b1.Property<int>("PersonId")
+                                .HasColumnType("int");
+
+                            b1.Property<string>("Value")
+                                .IsRequired()
+                                .HasColumnType("nvarchar(max)")
+                                .HasColumnName("Biography");
 
                             b1.HasKey("PersonId");
 
@@ -811,12 +949,77 @@ namespace MB.Infrastructure.Migrations
                                 .HasForeignKey("PersonId");
                         });
 
+                    b.OwnsOne("MB.Domain.ValueObjects.Person.PlaceOfBirth", "PlaceOfBirth", b1 =>
+                        {
+                            b1.Property<int>("PersonId")
+                                .HasColumnType("int");
+
+                            b1.Property<string>("Value")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("nvarchar(200)")
+                                .HasColumnName("PlaceOfBirth");
+
+                            b1.HasKey("PersonId");
+
+                            b1.ToTable("People");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId");
+                        });
+
+                    b.Navigation("Biography");
+
+                    b.Navigation("Birthday");
+
+                    b.Navigation("Deathday");
+
+                    b.Navigation("ImdbId");
+
                     b.Navigation("Name")
                         .IsRequired();
+
+                    b.Navigation("PlaceOfBirth");
 
                     b.Navigation("Popularity");
 
                     b.Navigation("ProfilePath");
+                });
+
+            modelBuilder.Entity("MB.Domain.Entities.PersonImage", b =>
+                {
+                    b.HasOne("MB.Domain.Entities.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("MB.Domain.ValueObjects.PersonImage.ImageSize", "Size", b1 =>
+                        {
+                            b1.Property<int>("PersonImagePersonId")
+                                .HasColumnType("int");
+
+                            b1.Property<string>("PersonImagePath")
+                                .HasColumnType("nvarchar(500)");
+
+                            b1.Property<int>("Height")
+                                .HasColumnType("int")
+                                .HasColumnName("Height");
+
+                            b1.Property<int>("Width")
+                                .HasColumnType("int")
+                                .HasColumnName("Width");
+
+                            b1.HasKey("PersonImagePersonId", "PersonImagePath");
+
+                            b1.ToTable("PersonImages");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonImagePersonId", "PersonImagePath");
+                        });
+
+                    b.Navigation("Size")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MB.Domain.Entities.User", b =>
@@ -867,7 +1070,8 @@ namespace MB.Infrastructure.Migrations
 
                             b1.Property<string>("Value")
                                 .IsRequired()
-                                .HasColumnType("nvarchar(max)")
+                                .HasMaxLength(200)
+                                .HasColumnType("nvarchar(200)")
                                 .HasColumnName("Name");
 
                             b1.HasKey("UserId");
@@ -896,6 +1100,20 @@ namespace MB.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MB.Domain.Entities.Genre", b =>
+                {
+                    b.Navigation("MovieGenres");
+                });
+
+            modelBuilder.Entity("MB.Domain.Entities.Movie", b =>
+                {
+                    b.Navigation("MovieGenres");
+
+                    b.Navigation("MoviePeople");
+
+                    b.Navigation("Reviews");
                 });
 
             modelBuilder.Entity("MB.Domain.Entities.User", b =>

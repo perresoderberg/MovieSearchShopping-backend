@@ -1,10 +1,7 @@
 using MB.Domain.Common;
 using MB.Extensions;
-using Microsoft.EntityFrameworkCore;
 
 namespace MB.Domain.ValueObjects.Movie;
-
-[Owned]
 public sealed record ImdbId : ValueObject
 {
     private ImdbId() { }

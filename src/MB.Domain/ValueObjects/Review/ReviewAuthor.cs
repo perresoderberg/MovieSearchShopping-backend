@@ -1,10 +1,8 @@
 using MB.Domain.Common;
 using MB.Extensions;
-using Microsoft.EntityFrameworkCore;
 
 namespace MB.Domain.ValueObjects.Review;
 
-[Owned]
 public sealed record ReviewAuthor : ValueObject
 {
     private ReviewAuthor() { }

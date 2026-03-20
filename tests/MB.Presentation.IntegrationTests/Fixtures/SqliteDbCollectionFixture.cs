@@ -13,7 +13,7 @@ public class SqliteDbCollectionFixture : IDisposable
 {
     private readonly SqliteConnection _connection;
 
-    public DbContextOptions<MovieDbContext> DbContextOptions { get; }
+    public DbContextOptions<ApplicationDbContext> DbContextOptions { get; }
 
     public SqliteDbCollectionFixture()
     {
@@ -22,12 +22,12 @@ public class SqliteDbCollectionFixture : IDisposable
         _connection.Open();
 
         // Build DbContextOptions using the open connection
-        DbContextOptions = new DbContextOptionsBuilder<MovieDbContext>()
+        DbContextOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseSqlite(_connection)
             .Options;
 
         // Create the schema and seed initial data
-        using var context = new MovieDbContext(DbContextOptions);
+        using var context = new ApplicationDbContext(DbContextOptions);
         context.Database.EnsureCreated();
         SeedData.Seed(context);
     }
@@ -37,7 +37,7 @@ public class SqliteDbCollectionFixture : IDisposable
     /// </summary>
     public void ResetAndSeed()
     {
-        using var context = new MovieDbContext(DbContextOptions);
+        using var context = new ApplicationDbContext(DbContextOptions);
         SeedData.ResetAndSeed(context);
     }
 

@@ -1,9 +1,7 @@
 using MB.Domain.Common;
-using Microsoft.EntityFrameworkCore;
 
 namespace MB.Domain.ValueObjects.Review;
 
-[Owned]
 public sealed record RatingScore : ValueObject
 {
     private const decimal MinValue = 0m;

@@ -13,7 +13,6 @@ using MB.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using Polly;
 using Polly.Extensions.Http;
 
@@ -21,30 +20,34 @@ namespace MB.Infrastructure;
 
 public static class InfrastructureDI
 {
+    const int DB_TIME_OUT = 4;
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<DatabaseOptions>(configuration.GetSection(DatabaseOptions.SectionName));
         services.Configure<TmdbOptions>(configuration.GetSection(TmdbOptions.SectionName));
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
 
-        services.AddDbContext<MovieDbContext>((sp, options) =>
+        services.AddDbContext<ApplicationDbContext>((sp, options) =>
         {
-            var dbOptions = sp.GetRequiredService<IOptions<DatabaseOptions>>().Value;
-            options.UseSqlServer(dbOptions.ConnectionString, sql =>
+            var configuration = sp.GetRequiredService<IConfiguration>();
+
+            var connectionString = configuration.GetConnectionString("DefaultConnection")
+                ?? throw new InvalidOperationException("Database connection string missing");
+
+            options.UseSqlServer(connectionString, sql =>
             {
                 sql.EnableRetryOnFailure(
                     maxRetryCount: 5,
-                    maxRetryDelay: TimeSpan.FromSeconds(30),
+                    maxRetryDelay: TimeSpan.FromSeconds(DB_TIME_OUT),
                     errorNumbersToAdd: null);
             });
-
         });
 
-        services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<MovieDbContext>());
+        services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<ApplicationDbContext>());
         services.AddMemoryCache();
         services.AddScoped<ICacheService, MemoryCacheService>();
 
-        services.AddHttpClient<IMovieExternalClient, TmdbClient>()
+        services.AddHttpClient<IExternalClient, TmdbClient>()
             .AddPolicyHandler(GetRetryPolicy())
             .AddPolicyHandler(GetCircuitBreakerPolicy());
 
@@ -58,6 +61,13 @@ public static class InfrastructureDI
         services.AddSingleton<IExternalIdentityProvider, BankIdIdentityProvider>();
         services.AddSingleton<IExternalIdentityProviderFactory, ExternalIdentityProviderFactory>();
 
+        services.AddScoped<IMovieReadRepository, MovieReadRepository>();
+        services.AddScoped<IMovieWriteRepository, MovieWriteRepository>();
+        services.AddScoped<IPersonReadRepository, PersonReadRepository>();
+        services.AddScoped<IPersonWriteRepository, PersonWriteRepository>();
+
+        services.AddScoped<IMovieReviewRepository, MovieReviewRepository>();
+        services.AddScoped<IPersonImageRepository, PersonImageRepository>();
         return services;
     }
 
@@ -69,5 +79,5 @@ public static class InfrastructureDI
     private static IAsyncPolicy<HttpResponseMessage> GetCircuitBreakerPolicy() =>
         HttpPolicyExtensions
             .HandleTransientHttpError()
-            .CircuitBreakerAsync(5, TimeSpan.FromSeconds(30));
+            .CircuitBreakerAsync(4, TimeSpan.FromSeconds(DB_TIME_OUT));
 }

@@ -1,3 +1,5 @@
+using MB.Application.External;
+using MB.Application.Features.People.Mappers;
 using MB.Application.Interfaces.External;
 using MB.Application.Logging;
 using MB.Domain.Common;
@@ -6,7 +8,9 @@ using MB.Domain.Enums;
 using MB.Domain.Models;
 using MB.Domain.ValueObjects;
 using MB.Domain.ValueObjects.Movie;
+using MB.Domain.ValueObjects.MoviePerson;
 using MB.Domain.ValueObjects.Person;
+using MB.Domain.ValueObjects.PersonImage;
 using MB.Domain.ValueObjects.Review;
 using MB.Extensions;
 using MB.Infrastructure.Options;
@@ -18,12 +22,11 @@ using System.Text;
 using System.Text.Json;
 
 namespace MB.Infrastructure.External.Tmdb;
-
 internal record PageProcessingResult(TmdbSearchMovie? ExactMatch, Error? Error);
-
-public sealed class TmdbClient : IMovieExternalClient
+public sealed class TmdbClient : IExternalClient
 {
     private const string EnglishLanguageCode = "en";
+
 
     private readonly HttpClient _httpClient;
     private readonly TmdbOptions _options;
@@ -45,6 +48,7 @@ public sealed class TmdbClient : IMovieExternalClient
 
         var title = query.Title.Value;
         var maxPages = _options.MaxSearchPages;
+        var maxSearchResults = _options.MaxSearchResults;
         var filteredMovies = new ConcurrentBag<TmdbSearchMovie>();
         var semaphore = new SemaphoreSlim(_options.MaxConcurrentRequests);
 
@@ -100,9 +104,10 @@ public sealed class TmdbClient : IMovieExternalClient
         _logger.Debug<TmdbClient>(nameof(FindMoviesByNameAsync), "No exact matches - returning top 10 by popularity");
 
         var movies = filteredMovies
-            .OrderByDescending(m => m.Popularity ?? 0)
+            .OrderByDescending(m => m.VoteAverage ?? 0)
+            .ThenByDescending(m => m.VoteCount ?? 0)
             .DistinctBy(m => m.Title)
-            .Take(10)
+            .Take(maxSearchResults)
             .Select(tmdbMovie => (tmdbMovie, result: MapSearchMovie(tmdbMovie)))
             .Where(tuple =>
             {
@@ -141,9 +146,6 @@ public sealed class TmdbClient : IMovieExternalClient
 
         try
         {
-            // #region agent log
-            try { const string logPath = @"c:\Repos\MovieBrowser\movieSearchWithOAuth2\.cursor\debug.log"; var dir = System.IO.Path.GetDirectoryName(logPath); if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir); System.IO.File.AppendAllText(logPath, System.Text.Json.JsonSerializer.Serialize(new { hypothesisId = "exactMatchTcs", location = "TmdbClient.ProcessPageAsync", message = "exactMatchTcs null check", data = new { exactMatchTcsIsNull = exactMatchTcs == null, callerMethodName, pageNum }, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), sessionId = "debug-session" }) + "\n"); } catch { }
-            // #endregion
             if (exactMatchTcs != null && exactMatchTcs.Task.IsCompleted)
             {
                 _logger.Debug<TmdbClient>(callerMethodName, "Page {Page} - Cancelled", pageNum);
@@ -167,7 +169,8 @@ public sealed class TmdbClient : IMovieExternalClient
                     item.Title.HasValue() &&
                     item.OriginalLanguage?.Equals(EnglishLanguageCode, StringComparison.OrdinalIgnoreCase) == true &&
                     item.VoteCount >= _options.MinVoteCount)
-                .OrderByDescending(x => x.VoteCount);
+                .OrderByDescending(m => m.VoteAverage ?? 0)
+                .ThenByDescending(m => m.VoteCount ?? 0);
             if (queryParams.TryGetValue("query", out string title ) 
                     && title.HasValue() 
                     && exactMatchTcs != null)
@@ -203,6 +206,7 @@ public sealed class TmdbClient : IMovieExternalClient
         _logger.Debug<TmdbClient>(nameof(FindMoviesByFiltersAsync), "Start {@Query}", query);
 
         var maxPages = _options.MaxSearchPages;
+        var maxSearchResults = _options.MaxSearchResults;
         var filteredMovies = new ConcurrentBag<TmdbSearchMovie>();
         var semaphore = new SemaphoreSlim(_options.MaxConcurrentRequests);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -239,9 +243,10 @@ public sealed class TmdbClient : IMovieExternalClient
         }
 
         var movies = filteredMovies
-            .OrderByDescending(m => m.Popularity ?? 0)
             .DistinctBy(m => m.Title)
-            .Take(10)
+            .OrderByDescending(m => m.VoteAverage ?? 0)
+            .ThenByDescending(m => m.VoteCount ?? 0)
+            .Take(maxSearchResults)
             .Select(tmdbMovie => (tmdbMovie, result: MapSearchMovie(tmdbMovie)))
             .Where(tuple =>
             {
@@ -283,9 +288,9 @@ public sealed class TmdbClient : IMovieExternalClient
         return Result<GetMovieDetailsResult>.Ok(new GetMovieDetailsResult(mapped.Value!, genreIds));
     }
 
-    public async Task<Result<IReadOnlyList<MovieCastMember>>> GetMovieCastAsync(
-        MovieId movieId,
-        CancellationToken cancellationToken)
+    public async Task<Result<IReadOnlyList<MovieCreditModel>>> GetMovieCreditAsync(
+    MovieId movieId,
+    CancellationToken cancellationToken)
     {
         var response = await GetAsync<TmdbCreditsResponse>(
             $"/movie/{movieId.Value}/credits",
@@ -296,23 +301,29 @@ public sealed class TmdbClient : IMovieExternalClient
             cancellationToken);
 
         if (response.IsFailure)
-        {
-            return Result<IReadOnlyList<MovieCastMember>>.Fail(response.Error);
-        }
+            return Result<IReadOnlyList<MovieCreditModel>>.Fail(response.Error);
 
-        var cast = new List<MovieCastMember>();
-        foreach (var member in response.Value!.Cast)
+        var result = new List<MovieCreditModel>();
+
+        foreach (var cast in response.Value!.Cast)
         {
-            var mapped = MapCastMember(member);
+            var mapped = MapCastMember(cast);
             if (mapped.IsFailure)
-            {
-                return Result<IReadOnlyList<MovieCastMember>>.Fail(mapped.Error);
-            }
+                return Result<IReadOnlyList<MovieCreditModel>>.Fail(mapped.Error);
 
-            cast.Add(mapped.Value!);
+            result.Add(mapped.Value!);
         }
 
-        return Result<IReadOnlyList<MovieCastMember>>.Ok(cast);
+        foreach (var crew in response.Value!.Crew)
+        {
+            var mapped = MapCrewMember(crew);
+            if (mapped.IsFailure)
+                return Result<IReadOnlyList<MovieCreditModel>>.Fail(mapped.Error);
+
+            result.Add(mapped.Value!);
+        }
+
+        return Result<IReadOnlyList<MovieCreditModel>>.Ok(result);
     }
 
     public async Task<Result<IReadOnlyList<Movie>>> GetPersonMoviesAsync(
@@ -347,7 +358,29 @@ public sealed class TmdbClient : IMovieExternalClient
         return Result<IReadOnlyList<Movie>>.Ok(movies);
     }
 
-    public async Task<Result<IReadOnlyList<PersonImage>>> GetPersonImagesAsync(
+    public async Task<Result<Person>> GetPersonDetailsAsync(PersonId personId, CancellationToken cancellationToken)
+    {
+        var response = await GetAsync<TmdbPersonDetails>(
+            $"/person/{personId.Value}",
+            new Dictionary<string, string?>
+            {
+                ["language"] = _options.Language
+            },
+            cancellationToken);
+
+        if (response.IsFailure)
+        {
+            return Result<Person>.Fail(response.Error);
+        }
+
+        var mapped = MapPerson(response.Value!);
+        if (mapped.IsFailure)
+            return Result<Person>.Fail(response.Error);
+
+        return Result<Person>.Ok(mapped.Value!);
+    }
+
+    public async Task<Result<IReadOnlyList<PersonImageModel>>> GetPersonImagesAsync(
         PersonId personId,
         CancellationToken cancellationToken)
     {
@@ -358,22 +391,22 @@ public sealed class TmdbClient : IMovieExternalClient
 
         if (response.IsFailure)
         {
-            return Result<IReadOnlyList<PersonImage>>.Fail(response.Error);
+            return Result<IReadOnlyList<PersonImageModel>>.Fail(response.Error);
         }
 
-        var images = new List<PersonImage>();
+        var images = new List<PersonImageModel>();
         foreach (var profile in response.Value!.Profiles)
         {
             var mapped = MapPersonImage(profile);
             if (mapped.IsFailure)
             {
-                return Result<IReadOnlyList<PersonImage>>.Fail(mapped.Error);
+                return Result<IReadOnlyList<PersonImageModel>>.Fail(mapped.Error);
             }
 
             images.Add(mapped.Value!);
         }
 
-        return Result<IReadOnlyList<PersonImage>>.Ok(images);
+        return Result<IReadOnlyList<PersonImageModel>>.Ok(images);
     }
 
     public async Task<Result<IReadOnlyList<MovieReview>>> GetMovieReviewsAsync(
@@ -409,7 +442,7 @@ public sealed class TmdbClient : IMovieExternalClient
         return Result<IReadOnlyList<MovieReview>>.Ok(reviews);
     }
 
-    public async Task<Result<ReviewDetails>> GetReviewDetailsAsync(
+    public async Task<Result<ReviewDetailsModel>> GetReviewDetailsAsync(
         ReviewId reviewId,
         CancellationToken cancellationToken)
     {
@@ -420,7 +453,7 @@ public sealed class TmdbClient : IMovieExternalClient
 
         if (response.IsFailure)
         {
-            return Result<ReviewDetails>.Fail(response.Error);
+            return Result<ReviewDetailsModel>.Fail(response.Error);
         }
 
         return MapReviewDetails(response.Value!);
@@ -679,31 +712,101 @@ public sealed class TmdbClient : IMovieExternalClient
             imdbIdResult.Value,
             originalCountryResult.Value);
     }
+    private Result<Person> MapPerson(TmdbPersonDetails source)
+    {
+        var idResult = PersonId.Create(source.Id);
+        if (idResult.IsFailure) return Result<Person>.Fail(idResult.Error);
 
-    private Result<MovieCastMember> MapCastMember(TmdbCastMember member)
+        var nameResult = PersonName.Create(source.Name);
+        if (nameResult.IsFailure) return Result<Person>.Fail(nameResult.Error);
+
+        var popularityResult = PopularityScore.CreateOptional(source.Popularity);
+        if (popularityResult.IsFailure) return Result<Person>.Fail(popularityResult.Error);
+
+        var profileResult = ImagePath.CreateOptional(source.ProfilePath);
+        if (profileResult.IsFailure) return Result<Person>.Fail(profileResult.Error);
+
+        var gender = Enum.IsDefined(typeof(Gender), source.Gender)
+            ? (Gender)source.Gender
+            : Gender.Unknown;
+
+        var biographyResult = Biography.Create(source.Biography);
+        if (biographyResult.IsFailure) return Result<Person>.Fail(biographyResult.Error);
+
+        var birthdayResult = ParseBirthday(source.Birthday);
+        if (birthdayResult.IsFailure) return Result<Person>.Fail(birthdayResult.Error);
+
+        var deathdayResult = ParseDeathday(source.Deathday);
+        if (deathdayResult.IsFailure) return Result<Person>.Fail(deathdayResult.Error);
+
+        var imdbIdResult = ImdbId.CreateOptional(source.ImdbId);
+        if (imdbIdResult.IsFailure) return Result<Person>.Fail(imdbIdResult.Error);
+        
+        var placeOfBirthResult = PlaceOfBirth.Create(source.PlaceOfBirth);
+        if (placeOfBirthResult.IsFailure) return Result<Person>.Fail(placeOfBirthResult.Error);
+
+        var department = PersonMapper.MapDepartment(source.Department, null);
+
+        return Person.Create(
+            idResult.Value!,
+            nameResult.Value!,
+            gender,
+            popularityResult.Value,
+            profileResult.Value,
+            biographyResult.Value!,
+            birthdayResult.Value!,
+            deathdayResult.Value!,
+            imdbIdResult.Value!,
+            placeOfBirthResult.Value!,
+            department
+           );
+    }
+    private Result<Birthday?> ParseBirthday(string? date)
+    {
+        if (date.MissingValue())
+        {
+            return Result<Birthday?>.Ok(null);
+        }
+
+        return DateOnly.TryParse(date, out var parsed)
+            ? Birthday.CreateOptional(parsed)
+            : Result<Birthday?>.Fail(DomainErrors.InvalidValue(nameof(Birthday)));
+    }
+    private Result<Deathday?> ParseDeathday(string? date)
+    {
+        if (date.MissingValue())
+        {
+            return Result<Deathday?>.Ok(null);
+        }
+
+        return DateOnly.TryParse(date, out var parsed)
+            ? Deathday.CreateOptional(parsed)
+            : Result<Deathday?>.Fail(DomainErrors.InvalidValue(nameof(Deathday)));
+    }
+
+    private Result<MovieCreditModel> MapCastMember(TmdbCastMember member)
     {
         var idResult = PersonId.Create(member.Id);
-        if (idResult.IsFailure) return Result<MovieCastMember>.Fail(idResult.Error);
+        if (idResult.IsFailure) return Result<MovieCreditModel>.Fail(idResult.Error);
 
         var nameResult = PersonName.Create(member.Name);
-        if (nameResult.IsFailure) return Result<MovieCastMember>.Fail(nameResult.Error);
+        if (nameResult.IsFailure) return Result<MovieCreditModel>.Fail(nameResult.Error);
 
         var creditResult = CreditId.Create(member.CreditId);
-        if (creditResult.IsFailure) return Result<MovieCastMember>.Fail(creditResult.Error);
+        if (creditResult.IsFailure) return Result<MovieCreditModel>.Fail(creditResult.Error);
 
         var popularityResult = PopularityScore.CreateOptional(member.Popularity);
         var profileResult = ImagePath.CreateOptional(member.ProfilePath);
         var characterResult = CharacterName.CreateOptional(member.Character);
 
-        if (popularityResult.IsFailure) return Result<MovieCastMember>.Fail(popularityResult.Error);
-        if (profileResult.IsFailure) return Result<MovieCastMember>.Fail(profileResult.Error);
-        if (characterResult.IsFailure) return Result<MovieCastMember>.Fail(characterResult.Error);
+        if (popularityResult.IsFailure) return Result<MovieCreditModel>.Fail(popularityResult.Error);
+        if (profileResult.IsFailure) return Result<MovieCreditModel>.Fail(profileResult.Error);
+        if (characterResult.IsFailure) return Result<MovieCreditModel>.Fail(characterResult.Error);
 
-        var gender = Enum.IsDefined(typeof(Gender), member.Gender)
-            ? (Gender)member.Gender
-            : Gender.Unknown;
+        var department = PersonMapper.MapDepartment(member.Department, null);
+        var gender = PersonMapper.MapGender(member.Gender);
 
-        return MovieCastMember.Create(
+        return MovieCreditModel.Create(
             idResult.Value!,
             gender,
             nameResult.Value!,
@@ -711,24 +814,60 @@ public sealed class TmdbClient : IMovieExternalClient
             profileResult.Value,
             characterResult.Value,
             creditResult.Value!,
-            DepartmentType.Acting);
+            department);
     }
 
-    private Result<PersonImage> MapPersonImage(TmdbPersonImage image)
+    private Result<MovieCreditModel> MapCrewMember(TmdbCrewMember member)
     {
-        var heightResult = PixelSizeHeight.Create(image.Height);
-        if (heightResult.IsFailure) return Result<PersonImage>.Fail(heightResult.Error);
+        var idResult = PersonId.Create(member.Id);
+        if (idResult.IsFailure) return Result<MovieCreditModel>.Fail(idResult.Error);
 
-        var widthResult = PixelSizeWidth.Create(image.Width);
-        if (widthResult.IsFailure) return Result<PersonImage>.Fail(widthResult.Error);
+        var nameResult = PersonName.Create(member.Name);
+        if (nameResult.IsFailure) return Result<MovieCreditModel>.Fail(nameResult.Error);
+
+        var creditResult = CreditId.Create(member.CreditId);
+        if (creditResult.IsFailure) return Result<MovieCreditModel>.Fail(creditResult.Error);
+
+        var popularityResult = PopularityScore.CreateOptional(member.Popularity);
+        var profileResult = ImagePath.CreateOptional(member.ProfilePath);
+
+        if (popularityResult.IsFailure) return Result<MovieCreditModel>.Fail(popularityResult.Error);
+        if (profileResult.IsFailure) return Result<MovieCreditModel>.Fail(profileResult.Error);
+
+        var gender = PersonMapper.MapGender(member.Gender);
+
+        var department = member.Job?.ToLowerInvariant() switch
+        {
+            "director" => DepartmentType.Directing,
+            "producer" => DepartmentType.Production,
+            "executive producer" => DepartmentType.Production,
+            "writer" => DepartmentType.Writing,
+            _ => DepartmentType.None
+        };
+
+        return MovieCreditModel.Create(
+            idResult.Value!,
+            gender,
+            nameResult.Value!,
+            popularityResult.Value,
+            profileResult.Value,
+            null,
+            creditResult.Value!,
+            department);
+    }
+
+    private Result<PersonImageModel> MapPersonImage(TmdbPersonImage image)
+    {
+        var imageSizeResult = ImageSize.Create(image.Width, image.Height);
+        if (imageSizeResult.IsFailure) return Result<PersonImageModel>.Fail(imageSizeResult.Error);
 
         var pathResult = ImagePath.CreateOptional(image.FilePath);
         if (pathResult.IsFailure || pathResult.Value is null)
         {
-            return Result<PersonImage>.Fail(pathResult.Error);
+            return Result<PersonImageModel>.Fail(pathResult.Error);
         }
 
-        return PersonImage.Create(heightResult.Value!, widthResult.Value!, pathResult.Value);
+        return PersonImageModel.Create(imageSizeResult.Value!, pathResult.Value);
     }
 
     private Result<MovieReview> MapMovieReview(MovieId movieId, TmdbMovieReview review)
@@ -757,24 +896,24 @@ public sealed class TmdbClient : IMovieExternalClient
             contentResult.Value!);
     }
 
-    private Result<ReviewDetails> MapReviewDetails(TmdbReviewDetails details)
+    private Result<ReviewDetailsModel> MapReviewDetails(TmdbReviewDetails details)
     {
         var idResult = ReviewId.Create(details.Id);
-        if (idResult.IsFailure) return Result<ReviewDetails>.Fail(idResult.Error);
+        if (idResult.IsFailure) return Result<ReviewDetailsModel>.Fail(idResult.Error);
 
         var urlResult = UrlValue.CreateOptional(details.Url);
         if (urlResult.IsFailure || urlResult.Value is null)
         {
-            return Result<ReviewDetails>.Fail(urlResult.Error);
+            return Result<ReviewDetailsModel>.Fail(urlResult.Error);
         }
 
         var avatarResult = ImagePath.CreateOptional(details.AuthorDetails?.AvatarPath);
         if (avatarResult.IsFailure)
         {
-            return Result<ReviewDetails>.Fail(avatarResult.Error);
+            return Result<ReviewDetailsModel>.Fail(avatarResult.Error);
         }
 
-        return ReviewDetails.Create(idResult.Value!, avatarResult.Value, urlResult.Value);
+        return ReviewDetailsModel.Create(idResult.Value!, avatarResult.Value, urlResult.Value);
     }
 
     private Result<ReleaseDate?> ParseReleaseDate(string? date)
@@ -837,8 +976,10 @@ public sealed class TmdbClient : IMovieExternalClient
             languageResult.Value!,
             null, // budget not available in search results
             posterResult.Value,
-            null); // revenue not available in search results
+            null, // revenue not available in search results
+            null, // imdb not available in search results,
+            null  // language not available in search results,
+            ); 
     }
-
 
 }

@@ -9,11 +9,9 @@ using MB.Domain.Enums;
 using MB.Infrastructure.Options;
 using MB.Presentation.Extensions;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using System.Security.Claims;
-using System.Security.Principal;
 
 namespace MB.Presentation.Controllers;
 

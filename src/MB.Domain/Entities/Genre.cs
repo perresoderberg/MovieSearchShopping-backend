@@ -2,7 +2,6 @@ using MB.Domain.Common;
 
 namespace MB.Domain.Entities;
 
-/// <summary>Genre row: Id (PK), MovieGenreId (TMDB id), Name.</summary>
 public sealed class Genre
 {
     private Genre() { }
@@ -17,6 +16,9 @@ public sealed class Genre
     public int Id { get; private set; }
     public int MovieGenreId { get; private set; }
     public string Name { get; private set; } = string.Empty;
+
+    private readonly List<MovieGenres> _movieGenres = new();
+    public IReadOnlyCollection<MovieGenres> MovieGenres => _movieGenres;
 
     public static Result<Genre> Create(int movieGenreId, string name)
     {

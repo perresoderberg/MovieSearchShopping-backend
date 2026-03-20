@@ -10,7 +10,7 @@ public sealed class User
 
     private User()
     {
-        Id = null!;
+        Id = default!;
         Email = null!;
         Name = null!;
     }

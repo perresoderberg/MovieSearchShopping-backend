@@ -8,13 +8,19 @@ public sealed record class MovieReview
 {
     private MovieReview()
     {
-        Id = null!;
-        MovieId = null!;
-        Author = null!;
-        Content = null!;
+        Id = default;
+        MovieId = default;
+        Author = default!;
+        Content = default!;
     }
 
-    private MovieReview(ReviewId id, MovieId movieId, ReviewAuthor author, RatingScore? rating, ReviewContent content)
+    private MovieReview(
+                ReviewId id, 
+                MovieId movieId, 
+                ReviewAuthor author, 
+                RatingScore? rating, 
+                ReviewContent content
+            )
     {
         Id = id;
         MovieId = movieId;
@@ -36,7 +42,7 @@ public sealed record class MovieReview
         RatingScore? rating,
         ReviewContent content)
     {
-        if (id is null || movieId is null || author is null || content is null)
+        if (id == default || movieId == default || author is null || content is null)
         {
             return Result<MovieReview>.Fail(DomainErrors.NullValue(nameof(MovieReview)));
         }
